@@ -1,0 +1,162 @@
+{
+  "name": "dsv41-run",
+  "url": "http://127.0.0.1:8024/v1",
+  "model": "deepseek/yaqa_rd_allvram2000",
+  "thinking": false,
+  "reasoning_effort": "low",
+  "timestamp": "2026-12-17 03:12:59",
+  "single_length_sweep": [
+    {
+      "concurrency": 1,
+      "target_prompt_tokens": 2000,
+      "actual_prompt_tokens_mean": 2274.0,
+      "completion_tokens_total": 192,
+      "wall_s": 4.17,
+      "agg_total_tok_s": 46.05,
+      "agg_decode_tok_s": 51.9,
+      "stream_tok_s_mean": 51.9,
+      "stream_tok_s_p50": 51.9,
+      "ttft_p50_s": 0.462,
+      "ttft_p95_s": 0.462,
+      "prefill_tok_s_mean": 4925.4,
+      "dspark_toks_per_step": 5.19
+    },
+    {
+      "concurrency": 1,
+      "target_prompt_tokens": 16000,
+      "actual_prompt_tokens_mean": 18204.0,
+      "completion_tokens_total": 192,
+      "wall_s": 5.21,
+      "agg_total_tok_s": 36.85,
+      "agg_decode_tok_s": 57.27,
+      "stream_tok_s_mean": 57.27,
+      "stream_tok_s_p50": 57.27,
+      "ttft_p50_s": 1.848,
+      "ttft_p95_s": 1.848,
+      "prefill_tok_s_mean": 9848.4,
+      "dspark_toks_per_step": 5.772
+    },
+    {
+      "concurrency": 1,
+      "target_prompt_tokens": 46000,
+      "actual_prompt_tokens_mean": 52424.0,
+      "completion_tokens_total": 192,
+      "wall_s": 8.001,
+      "agg_total_tok_s": 24.0,
+      "agg_decode_tok_s": 59.75,
+      "stream_tok_s_mean": 59.75,
+      "stream_tok_s_p50": 59.75,
+      "ttft_p50_s": 4.779,
+      "ttft_p95_s": 4.779,
+      "prefill_tok_s_mean": 10969.7,
+      "dspark_toks_per_step": 5.945
+    }
+  ],
+  "short_concurrency_sweep": [
+    {
+      "concurrency": 1,
+      "target_prompt_tokens": 0,
+      "actual_prompt_tokens_mean": 39.0,
+      "completion_tokens_total": 256,
+      "wall_s": 3.591,
+      "agg_total_tok_s": 71.29,
+      "agg_decode_tok_s": 76.18,
+      "stream_tok_s_mean": 76.18,
+      "stream_tok_s_p50": 76.18,
+      "ttft_p50_s": 0.222,
+      "ttft_p95_s": 0.222,
+      "prefill_tok_s_mean": 175.7,
+      "dspark_toks_per_step": 7.0
+    },
+    {
+      "concurrency": 4,
+      "target_prompt_tokens": 0,
+      "actual_prompt_tokens_mean": 35.5,
+      "completion_tokens_total": 1024,
+      "wall_s": 12.554,
+      "agg_total_tok_s": 81.57,
+      "agg_decode_tok_s": 102.2,
+      "stream_tok_s_mean": 26.22,
+      "stream_tok_s_p50": 25.48,
+      "ttft_p50_s": 0.548,
+      "ttft_p95_s": 0.548,
+      "prefill_tok_s_mean": 92.6,
+      "dspark_toks_per_step": 5.959
+    },
+    {
+      "concurrency": 8,
+      "target_prompt_tokens": 0,
+      "actual_prompt_tokens_mean": 37.6,
+      "completion_tokens_total": 2048,
+      "wall_s": 20.652,
+      "agg_total_tok_s": 99.17,
+      "agg_decode_tok_s": 121.62,
+      "stream_tok_s_mean": 15.59,
+      "stream_tok_s_p50": 14.78,
+      "ttft_p50_s": 0.688,
+      "ttft_p95_s": 0.689,
+      "prefill_tok_s_mean": 54.7,
+      "dspark_toks_per_step": 5.964
+    },
+    {
+      "concurrency": 16,
+      "target_prompt_tokens": 0,
+      "actual_prompt_tokens_mean": 36.3,
+      "completion_tokens_total": 4096,
+      "wall_s": 20.642,
+      "agg_total_tok_s": 198.43,
+      "agg_decode_tok_s": 255.3,
+      "stream_tok_s_mean": 16.5,
+      "stream_tok_s_p50": 16.08,
+      "ttft_p50_s": 0.938,
+      "ttft_p95_s": 0.939,
+      "prefill_tok_s_mean": 71.0,
+      "dspark_toks_per_step": 5.821
+    }
+  ],
+  "long_concurrency_sweep": [
+    {
+      "concurrency": 1,
+      "target_prompt_tokens": 13000,
+      "actual_prompt_tokens_mean": 14782.0,
+      "completion_tokens_total": 256,
+      "wall_s": 5.706,
+      "agg_total_tok_s": 44.87,
+      "agg_decode_tok_s": 60.04,
+      "stream_tok_s_mean": 60.04,
+      "stream_tok_s_p50": 60.04,
+      "ttft_p50_s": 1.433,
+      "ttft_p95_s": 1.433,
+      "prefill_tok_s_mean": 10312.3,
+      "dspark_toks_per_step": 6.068
+    },
+    {
+      "concurrency": 4,
+      "target_prompt_tokens": 13000,
+      "actual_prompt_tokens_mean": 14782.0,
+      "completion_tokens_total": 1024,
+      "wall_s": 16.644,
+      "agg_total_tok_s": 61.52,
+      "agg_decode_tok_s": 82.79,
+      "stream_tok_s_mean": 20.93,
+      "stream_tok_s_p50": 20.18,
+      "ttft_p50_s": 3.9,
+      "ttft_p95_s": 5.866,
+      "prefill_tok_s_mean": 5163.8,
+      "dspark_toks_per_step": 5.405
+    }
+  ],
+  "telemetry": {
+    "n_samples": 94,
+    "peak_vram_mib": [
+      94649,
+      94622
+    ],
+    "peak_temp_c": [
+      84,
+      86
+    ],
+    "mean_total_gpu_power_w": 395.5,
+    "peak_ram_used_gib": 127.5
+  }
+}

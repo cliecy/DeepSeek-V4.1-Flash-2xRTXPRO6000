@@ -1,236 +1,221 @@
 English | [简体中文](README.zh-CN.md)
 
-# DeepSeek-V4.1-Flash-1017 on 2× RTX PRO 6000 (1M context, ~90–110 tok/s, no Docker, no root)
+# DeepSeek-V4.1-Flash on 2× RTX PRO 6000 (1214 & 1017 · 1M context · up to 143 tok/s · no Docker, no root)
 
-Scripts and measurements for serving **[DeepSeek-V4.1-Flash-1017](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017)**
-with the **full 1M-token context** on two RTX PRO 6000 Blackwell Max-Q cards (96 GB each, PCIe, no NVLink). The setup
-needs no Docker and no root.
+End-to-end quantization, rootless serving (`crane` + `bubblewrap` + `vLLM`/`EXL3`, plus `llama.cpp` GGUF), and
+benchmarks for running **[DeepSeek-V4.1-Flash-1214](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)** and
+**[DeepSeek-V4.1-Flash-1017](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017)** with the **full 1M-token
+context** on **2× RTX PRO 6000 Blackwell Max-Q** (96 GB VRAM each, PCIe PHB, no NVLink) and 245 GiB host RAM.
 
-| | |
-|---|---|
-| Single-stream decode | **89–112 tok/s** from 2K to 890K-token prompts (DSpark speculative decoding) |
-| Aggregate decode | 117–141 tok/s with 2 streams, 132–162 tok/s with 4 |
-| Prefill | ~5,000 tok/s; an 890K-token prompt takes ~3 min |
-| Long context | needle found 15/15 from 24K to 1.0M tokens |
-| Quality, thinking off | GSM8K 99%, MATH-500 88% (96% thinking on), HumanEval 98%, MMLU-Pro 75%, C-Eval 93%, tool calls 10/10 |
+## At a glance: 1214 (Recommended) vs 1017
 
-Full numbers: [results/README.md](results/README.md). How requests, GPU memory and host RAM fit together:
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+| Track | Quantization & Placement | Single-stream Decode | Aggregate Decode | Prefill | Quality / Accuracy | VRAM / Host RAM |
+|---|---|---:|---:|---:|---|---:|
+| **1214 Smart-YAQA Balanced-RD** *(flagship)* | **2.729 bpw** (11,200 hot 3-bit VRAM + 4,160 cold 2-bit RAM + int4 Engram + 3-bit DSpark) | **143.4 tok/s** (short) · 80–91 tok/s (13K–46K) | **194.8** (c=4) · **233.4** (c=8) · **280.3 tok/s** (c=16) | **10.8–11.0K tok/s** | KL vs official FP8: **Agentic 0.00882** (ΔPPL +0.11%, Top-1 98.2%), Code 0.03844, Neutral 0.05820 | 90.8 idle / 94.95 peak GiB · **160.4 GiB** RAM |
+| **1017 EXL3 3bpw** *(legacy)* | **3.000 bpw** (70% VRAM / 30% RAM, uncalibrated PixelML + int4 Engram + MXFP4 DSpark) | **89–112 tok/s** (2K–890K) | 117–141 (c=2) · 132–162 tok/s (c=4) | ~5,000 tok/s | 15/15 needle to 1.0M; GSM8K 99%, MATH-500 88% (96% think), HumanEval 98%, MMLU-Pro 75%, C-Eval 93%, tools 10/10 | 89.9 idle / 95.4 peak GiB · ~186 GiB RAM |
+| **1017 GGUF (`llama.cpp`)** | IQ2_XS / IQ1_S (+ REAP/count pruned variants) | ~45 tok/s (16K, Q2_K w/ 7 patches) | — | — | See [docs/LLAMACPP-FIXES.md](docs/LLAMACPP-FIXES.md) | Fits 2× 96 GB + RAM |
 
-## Quickstart: ready-to-run on Hugging Face
+Full measurements:
+- **1214**: [1214/results/README.md](1214/results/README.md) ([中文](1214/results/REPORT.zh-CN.md))
+- **1017**: [results/README.md](results/README.md) ([中文](results/REPORT.zh.md))
+- **Architecture, memory layout & PCIe communication**: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ([中文](docs/ARCHITECTURE.zh-CN.md))
 
-The finished pack and a prebuilt runtime overlay are on Hugging Face as
-**[cliecy/DeepSeek-V4.1-Flash-1017-EXL3-3bpw-2xRTXPRO6000](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-EXL3-3bpw-2xRTXPRO6000)**.
-The overlay (~50 MB) holds only the files this setup adds to the official vLLM image: the patched vLLM files,
-vllm-exl3, ExLlamaV3 and the compiled kernels. `run.sh` pulls the image itself by digest, so no NVIDIA libraries are
-redistributed.
+---
+
+## Quickstart: ready-to-run packs on Hugging Face
+
+Both EXL3 releases ship with a prebuilt sm_120 runtime overlay (~50 MB of added/patched files only — `run.sh` pulls the
+official `vllm/vllm-openai` image by digest with `crane`, so no NVIDIA libraries are redistributed) and a one-command
+launcher. **No Docker, no root, no compiling.**
+
+### DeepSeek-V4.1-Flash-1214 (Smart-YAQA Balanced-RD, 2.729 bpw — Recommended)
+
+```bash
+hf download cliecy/DeepSeek-V4.1-Flash-1214-EXL3-2.73bpw-2xRTXPRO6000 --local-dir dsv41-1214
+bash dsv41-1214/run.sh        # checks host, sets up runtime once, serves http://127.0.0.1:8000/v1
+```
+
+### DeepSeek-V4.1-Flash-1017 (EXL3 3 bpw)
 
 ```bash
 hf download cliecy/DeepSeek-V4.1-Flash-1017-EXL3-3bpw-2xRTXPRO6000 --local-dir dsv41-1017
-bash dsv41-1017/run.sh        # checks the host, sets up the runtime once (~4 min on NVMe), serves http://127.0.0.1:8000/v1
+bash dsv41-1017/run.sh        # checks host, sets up runtime once (~4 min on NVMe), serves http://127.0.0.1:8000/v1
 ```
 
-This repository is for rebuilding all of that from the upstream sources, and for the benchmarks.
+---
 
-This repository contains no new model weights and no new serving engine. It combines existing work:
+## Hugging Face Model Zoo (`cliecy/*`)
 
-- **[diffbot/DeepSeek-V4.1-Flash-EXL3-3bpw-2x-RTX-PRO-6000](https://huggingface.co/diffbot/DeepSeek-V4.1-Flash-EXL3-3bpw-2x-RTX-PRO-6000)**:
-  the serving recipe (vLLM patches, the xmoe kernels, host-RAM cold experts, int4 Engram, and the serve / quantize
-  scripts). It was built for the legacy V4.1-Flash on exactly this hardware.
-- **[PixelML/DeepSeek-V4.1-Flash-1017-EXL3-3bpw](https://huggingface.co/PixelML/DeepSeek-V4.1-Flash-1017-EXL3-3bpw)**:
-  the 1017 routed experts in the same EXL3 3 bpw format.
+All quantized DeepSeek-V4.1-Flash releases published under [`cliecy`](https://huggingface.co/cliecy):
 
-Our additions:
-- a pack layout for 1017 (int4 Engram from the 1017 shards, drafter kept in source format);
-- a rootless runtime: the official vLLM image unpacked with `crane` and run under `bubblewrap`, instead of Docker;
-- two fixes found on our host (`NCCL_P2P_DISABLE=1`, exact-size pinned allocations);
-- the benchmark suite and its results.
+| Release | Base | Format / Stack | Disk Size | Notes & Best For |
+|---|---|---|---:|---|
+| **[DeepSeek-V4.1-Flash-1214-EXL3-2.73bpw-2xRTXPRO6000](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1214-EXL3-2.73bpw-2xRTXPRO6000)** | 1214 | EXL3 Balanced-RD (3b hot / 2b cold) · vLLM | **292 GiB** | **Flagship.** Calibrated Smart-YAQA, 143/280 tok/s, 1M ctx, Agentic KL 0.00882, ready-to-run `run.sh` |
+| **[DeepSeek-V4.1-Flash-1017-EXL3-3bpw-2xRTXPRO6000](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-EXL3-3bpw-2xRTXPRO6000)** | 1017 | EXL3 3 bpw · vLLM | 311 GiB | Ready-to-run 1017 pack + sm_120 overlay + `run.sh`; 89–112 tok/s, 15/15 1M needle |
+| **[DeepSeek-V4.1-Flash-1017-UD-IQ2XS-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-UD-IQ2XS-GGUF)** | 1017 | GGUF IQ2_XS · `llama.cpp` | 263 GiB | Full 384-expert dynamic imatrix GGUF (no expert pruning) |
+| **[DeepSeek-V4.1-Flash-1017-V2-reap288-IQ2XS-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-V2-reap288-IQ2XS-GGUF)** | 1017 | GGUF IQ2_XS · REAP-288 | 224 GiB | 25% experts pruned via REAP (288/384 kept) |
+| **[DeepSeek-V4.1-Flash-1017-V1b-count288-IQ2XS-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-V1b-count288-IQ2XS-GGUF)** | 1017 | GGUF IQ2_XS · Count-288 | 224 GiB | 288/384 kept by routing count (updated imatrix) |
+| **[DeepSeek-V4.1-Flash-1017-V1-count288-oldimatrix-IQ2XS-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-V1-count288-oldimatrix-IQ2XS-GGUF)** | 1017 | GGUF IQ2_XS · Count-288 | 224 GiB | Ablation baseline with earlier imatrix |
+| **[DeepSeek-V4.1-Flash-1017-V3-IQ1S-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-V3-IQ1S-GGUF)** | 1017 | GGUF IQ1_S · 384 experts | 208 GiB | Ultra-compact full-expert IQ1_S |
+| **[DeepSeek-V4.1-Flash-1017-V3-320-IQ1S-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-V3-320-IQ1S-GGUF)** | 1017 | GGUF IQ1_S · 320 experts | 192 GiB | Compact 320-expert IQ1_S |
+| **[DeepSeek-V4.1-Flash-1017-V3-304-IQ1S-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-V3-304-IQ1S-GGUF)** | 1017 | GGUF IQ1_S · 304 experts | 188 GiB | Compact 304-expert IQ1_S |
+| **[DeepSeek-V4.1-Flash-1017-V6-codezh-reap192-IQ2XS-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-V6-codezh-reap192-IQ2XS-GGUF)** | 1017 | GGUF IQ2_XS · REAP-192 (Code+ZH) | 186 GiB | 50% pruned (192/384) calibrated for code + Chinese |
+| **[DeepSeek-V4.1-Flash-1017-V6e-codezh-reap176gen16-IQ2XS-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-V6e-codezh-reap176gen16-IQ2XS-GGUF)** | 1017 | GGUF IQ2_XS · REAP-176+Gen16 | 186 GiB | 192/384 hybrid code/ZH + general protection |
+| **[DeepSeek-V4.1-Flash-1017-V6d-codezh-mixed192-IQ2XS-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-V6d-codezh-mixed192-IQ2XS-GGUF)** | 1017 | GGUF IQ2_XS · Mixed-192 | 186 GiB | 192/384 mixed REAP + count scoring |
+| **[DeepSeek-V4.1-Flash-1017-V6c-codezh-count192-IQ2XS-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-V6c-codezh-count192-IQ2XS-GGUF)** | 1017 | GGUF IQ2_XS · Count-192 | 186 GiB | 192/384 routing-count baseline |
 
-## Why it works for 1017
+---
 
-- **Same architecture.** The legacy V4.1-Flash and the 1017 `config.json` are identical, and so are their 96,085
-  tensor names. Only the weights changed, so the diffbot stack needs no code changes.
-- **Same format.** PixelML's 1017 pack matches coolbho3k's legacy pack, which diffbot serves: `quant_method: exl3`, MUL1
-  codebook, K=3 trellis tiles, FP8 non-routed layers.
-- **What differs from diffbot's pack:**
-  - PixelML's experts are uncalibrated.
-  - PixelML ships no Engram tables. The legacy tables do **not** match 1017, so we convert the official 1017 shards 47-48.
-  - The DSpark drafter stays MXFP4. The vllm-exl3 plugin supports this with `mtp_experts: "source"` and
-    `mtp_experts_start_layer: 40`.
-- **Not drop-in:** LibertAIDAI's 1017 EXL3 packs (2.9 / 3.5 bpw) quantize every layer in exllamav3's native layout.
-  They target a different serving kit and do not load in this stack.
+## Architecture: 1214 Smart-YAQA Balanced-RD (`2.729 bpw`)
 
-## Requirements
+![DeepSeek-V4.1-Flash-1214 Smart-YAQA Balanced-RD serving architecture](docs/architecture-1214.en.svg)
 
-- 2× sm_120 GPUs with 96 GB each, NVIDIA driver with CUDA 13 support (tested: 595.91.07 / CUDA 13.2).
-- **Host RAM:** ~245 GiB total. Serving pins 103 GiB of int4 Engram tables plus the cold experts (~60 GB, estimate),
-  and needs ~190 GiB in total. The Engram conversion peaks at ~121 GiB RSS.
-- **Disk:** ~540 GB on one filesystem for the models (~335 GB after deleting the FP8 Engram shards), plus ~30 GB for the
-  rootfs and build tree. NVMe makes cold starts much faster (see Known issues).
-- Linux with unprivileged user namespaces available to `bwrap` (bubblewrap ≥ 0.8). Also `curl`, `git`, `python3`, and
-  [`uv`](https://github.com/astral-sh/uv) or the `hf` CLI.
+What changed from 1017 to **1214 Smart-YAQA Balanced-RD**:
 
-## Step by step
+1. **Multi-domain activation-aware dual-bitrate EXL3 quantization (`1214/quantize/`):**
+   - Instead of uncalibrated uniform 3-bit, we capture 320 × 4,096 (= 1.31M tokens) of real multi-domain MoE activations
+     (`Neutral / Code / Agentic`) from official `deepseek-ai/DeepSeek-V4.1-Flash-1214`, and quantize all 15,360 routed
+     experts (40 layers × 384 experts) at **both K=3 and K=2** (`quantize_smart_yaqa.py`), measuring exact SwiGLU output
+     MSE `ΔMSE` for every expert.
+2. **Balanced Per-Expert Rate-Distortion allocator (`assemble_balanced_rd.py`):**
+   - Unconstrained global RD (`hybrid10064`) saturated `L00–L19` near 384/384 and starved deep layers (`L21`: 5, `L24`: 3,
+     `L36–39`: 5–23 hot experts), forcing >95% of deep-layer routing across PCIe at 2-bit and starving the final layers.
+   - `balanced11200` enforces structural **anchor floors (`≥320/384` on `L00–L03` and `L36–L39`)** and a **base floor
+     (`≥240/384` on every layer)**, filling the remaining budget up to **11,200 hot 3-bit VRAM experts** (`~69.6 GiB/GPU`)
+     by normalized `ΔMSE / total_y_energy`. The remaining **4,160 cold experts** are stored at **EXL3 2-bit in pinned Host
+     RAM (`~34.5 GiB`, -48% vs 3-bit cold)**, backed by a **512-slot GPU LRU cache**.
+   - Result: **88.0%** global routed traffic hits 3-bit VRAM (worst layer **76.8%**), **97.5%** mean layer RD error
+     closed (`100.0%` on `L36–L39`), cutting KL by **22–26%** vs pure global RD and **43–51%** vs all-VRAM 2-bit.
+3. **Decoupled Blackwell pure-GPU speedups (`1214/runtime/serve_opt.sh`, `GPU_SPEEDUPS=3`):**
+   - Built on top of the updated `diffbot/DeepSeek-V4.1-Flash-1214-EXL3-3bpw-2x-RTX-PRO-6000` recipe (`xmoe_bulk`,
+     `sparse_mla_epilogue`, `mxfp8_pingpong`, `DSpark N219`, compact 2.81 GiB 1M FP8 KV pool `N197_F=3`, custom PCIe IPC
+     FP8 AllReduce `DS41_CAR_PCIE_IPC=1` + `DS41_FP8AR=1`), decoupled from `CPU_EXPERTS=1` so standard workstation CPUs get
+     the full speedup (`143.4 tok/s` c=1, `280.3 tok/s` c=16, `11.0K tok/s` prefill).
+4. **Two critical mixed-bit production guardrails discovered during bring-up:**
+   - **`EXL3_HOST_CACHE_HOT=0` (mandatory when cold experts are 2-bit):** leaving the default `1` routes cached 2-bit cold
+     experts through the 3-bit hot flat kernel, causing silent output corruption.
+   - **`EXL3_HOST_THP=0` (mandatory on systemd-oomd hosts):** 2 MiB transparent hugepage compaction on large pinned host
+     allocations triggers memory PSI stalls that cause `systemd-oomd` to kill user scopes around ~122 GiB; disabling THP
+     keeps 160.4 GiB peak RAM rock-solid.
 
-All scripts read `scripts/env.sh`, and any variable there can be overridden. The two that matter:
+Full breakdown of memory, PCIe PHB inter-GPU AllReduce coupling, and 1214 vs 1017 tuning: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+## Rebuilding 1214 from scratch
+
+### Requirements
+- 2× `sm_120` GPUs with 96 GB VRAM each (RTX PRO 6000 Blackwell), CUDA 13 driver (tested: 595.x / CUDA 13.2).
+- **Host RAM:** ~245 GiB (1214 `balanced11200` peaks at **160.4 GiB**, leaving ~85 GiB free).
+- **Disk:** ~314 GB for the final 1214 pack + ~30 GB for the rootless runtime (more during quantization if holding official FP8 weights + activations).
+- Linux with unprivileged `bwrap` (bubblewrap ≥ 0.8), `curl`, `git`, `python3`, `zstd`, and `hf` CLI.
+
+### 1. Build rootless runtime (`1214/runtime/build_runtime.sh`)
+
+Fetches `crane`, exports the pinned `vllm/vllm-openai` image, applies the 1214 vLLM patches (`diffbot/DeepSeek-V4.1-Flash-1214-EXL3-3bpw-2x-RTX-PRO-6000` @ `f39eeeba`), installs `vllm-exl3` + `ExLlamaV3`, and compiles all 8 custom `sm_120a` kernels:
 
 ```bash
-export WORK=/fast/disk/dsv41-1017       # rootfs, recipe, sources, caches, logs (default: $HOME/dsv41-1017)
-export MODELS_DIR=/big/disk/models      # downloads + the assembled pack, one filesystem (default: $WORK/models)
+export PROJ_ROOT=/fast/disk/dsv41-1214
+# Fetch the diffbot 1214 recipe into $PROJ_ROOT/upstream-diffbot-1214 first:
+hf download diffbot/DeepSeek-V4.1-Flash-1214-EXL3-3bpw-2x-RTX-PRO-6000 \
+  --revision f39eeeba84861e62350d19ed7f9152e7db93fd4a --include "recipe/*" \
+  --local-dir "$PROJ_ROOT/upstream-diffbot-1214"
+bash 1214/runtime/build_runtime.sh
 ```
 
-### 1. Runtime and sources: `scripts/fetch.sh` (~10 min)
-
-- Downloads `crane` and exports the pinned vLLM image to `$WORK/rootfs`.
-- Fetches the diffbot recipe at its pinned revision to `$WORK/recipe`.
-- Clones vllm-exl3, ExLlamaV3 and the sfxnz recipe at their pinned commits.
-
-### 2. Build: `scripts/build-bwrap.sh` (~30 min, CPU only)
-
-The same steps as the recipe's `docker/build.sh` and `kernels/build.sh`, applied to the rootfs in place: apt deps, the six
-vLLM patches, vllm-exl3 + `exl3-thor.patch`, ExLlamaV3 for `sm_120a`, and the xmoe / xmoe_do kernels.
-
-To check it:
+### 2. Quantize & assemble `balanced11200` (`1214/quantize/`)
 
 ```bash
-scripts/ctr.sh -- python3 -c "import vllm, vllm_exl3, exllamav3_ext; print(vllm.__version__)"
+# (a) Build multi-domain calibration corpus (Neutral / Code / Agentic)
+python3 1214/quantize/build_multidomain_calib.py --out "$PROJ_ROOT/calib/calib_1214_multidomain.txt"
+
+# (b) Capture MoE activations from official-1214, then run dual-bitrate Smart-YAQA (K=3,2) across layers L00..L39
+1214/runtime/ctr.sh -b "$PROJ_ROOT:$PROJ_ROOT" -- \
+  python3 "$PROJ_ROOT/quantize/quantize_smart_yaqa.py" --bits 3,2 ...
+
+# (c) Assemble balanced11200 pack (11,200 hot 3-bit, anchor>=320, base>=240) + -drafter pack
+python3 1214/quantize/assemble_balanced_rd.py \
+  --src "$PROJ_ROOT/models/official-1214" \
+  --quant-dir "$PROJ_ROOT/models/yaqa_dual" \
+  --drafter "$PROJ_ROOT/models/drafter-q3" \
+  --engram "$PROJ_ROOT/models/engram-int4" \
+  --out "$PROJ_ROOT/models/dsv41-1214-yaqa-rd-balanced11200" \
+  --num-3bit-experts 11200 --base-floor 240 --anchor-floor 320
 ```
 
-### 3. Weights: `scripts/download.sh` (~430 GB)
-
-| What | Revision | Size |
-|---|---|---|
-| `PixelML/DeepSeek-V4.1-Flash-1017-EXL3-3bpw` (all files) | `3d095b72` | 223 GB |
-| `deepseek-ai/DeepSeek-V4.1-Flash-1017` shards 47-48 (Engram, FP8), plus `config.json`, index, tokenizer, `encoding/` | `1bae0e10` | 203 GB |
-
-The official Engram shards are verified with these checksums:
-
-```
-76a05106ece259be83d1bfea0dcb54f23377864ee60fd321690f35e6698a2af5  model-00047-of-00048.safetensors
-9dc51433e195bc78b5ad846b68643cc0351d3b174e5e4309222d3b7402c83afd  model-00048-of-00048.safetensors
-```
-
-### 4. Pack: `scripts/prepare_pack.sh` (~50 min, CPU only, peak RSS ~121 GiB)
-
-1. Checks the sha256 above.
-2. Converts the Engram tables to packed int4 with fp16 per-32 scales, using the recipe's unchanged
-   `quantize/convert_engram_int4.py`: 203 GB → 111 GB, first-chunk relative error 0.089.
-3. Assembles `$MODELS_DIR/DeepSeek-V4.1-Flash-1017-EXL3-3bpw-thor` with hardlinks (`assemble_pack_1017.py`):
-   - PixelML shards 1-46 and the int4 Engram shards 47-48;
-   - the index is rebuilt from the shard headers, because PixelML's index lists `.mcg` tensors that its shards do not contain;
-   - `config.json` is diffbot's, with the drafter switched to source-format experts.
-4. Creates `…-thor-drafter`, a directory with only the drafter shards 44-46 (see `DRAFT_PACK` below).
-
-Afterwards you can delete `$MODELS_DIR/DeepSeek-V4.1-Flash-1017-src/model-0004[78]*` (203 GB).
-
-### 5. Serve: `scripts/serve-bwrap.sh`
+### 3. Serve (`1214/runtime/serve_opt.sh`)
 
 ```bash
-API_KEY=change-me HOST=127.0.0.1 PORT=8000 scripts/serve-bwrap.sh
-curl -s localhost:8000/health
-curl -s localhost:8000/v1/chat/completions -H "Authorization: Bearer change-me" -H 'Content-Type: application/json' \
-  -d '{"model":"deepseek-v4.1-flash-1017","messages":[{"role":"user","content":"Hello"}],"chat_template_kwargs":{"thinking":false}}'
+PACK="$PROJ_ROOT/models/dsv41-1214-yaqa-rd-balanced11200" \
+PLAN="$PACK/plan-rd-cold2.json" \
+DRAFT_PACK="${PACK}-drafter" \
+PRESET=balanced GPU_SPEEDUPS=3 CPU_EXPERTS=0 EXL3_COLD_ON_GPU=0 \
+HOST_CACHE=512 EXL3_HOST_CACHE_HOT=0 EXL3_HOST_THP=0 \
+VLLM_ENGINE_READY_TIMEOUT_S=7200 \
+API_KEY=change-me HOST=127.0.0.1 PORT=8000 \
+SERVED=deepseek/DeepSeek-V4.1-Flash-1214-YAQA-RD \
+bash 1214/runtime/serve_opt.sh
 ```
 
-- The server is OpenAI-compatible, including tool calls, the reasoning parser and image input.
-- Thinking is controlled per request with `chat_template_kwargs: {"thinking": true|false}`, or for every request with
-  `THINKING=off`.
-- It runs in the foreground; SIGTERM / Ctrl-C stops it.
+Set `API_KEY=""` when running behind a localhost reverse proxy (e.g. LLMHub v2) that handles auth upstream.
 
-Settings beyond diffbot's defaults (all overridable):
+### 4. Benchmark (`1214/bench/`)
 
-| Variable | Default | Why |
-|---|---|---|
-| `NCCL_P2P_DISABLE` | `1` | On our host, NCCL's P2P transport hangs in the first all-reduce: GPU0-GPU1 PHB, IOMMU enabled, no `iommu=pt` (that cause is a guess). `scripts/nccl_test.py` reproduces it: with P2P the test never returns; without it, it finishes in ~1 s. With P2P off, the TP all-reduce goes through host shared memory. If `nccl_test.py` passes with P2P on (try booting with `iommu=pt`, or disabling ACS), set `NCCL_P2P_DISABLE=0` and expect faster prefill. |
-| `PIN_ROUND_MB` | `1024` | Sets `PYTORCH_CUDA_ALLOC_CONF=…pinned_max_round_threshold_mb:1024`. torch 2.13's pinned host allocator rounds every allocation up to a power of two. For the int4 Engram tables (22.9 + 2.9 GiB per layer and rank) that wastes ~41 GiB, and the host would not fit. With this setting, Shmem was 103 GiB and host use ~190 GiB, against ~230 GiB in the diffbot recipe. |
-| `PLAN` | `plan-blend30-dh.json` | Which 30% of the experts live in host RAM. These plans were chosen from **legacy** routing statistics: `agent30` suits long agentic sessions, `gen30` short synthetic prompts, `blend30` is in between. All results here used blend30. A 1017-specific plan (`EXL3_EXPERT_STATS` + the recipe's `plans/make_plan.py`) should do better. |
-| `DRAFT_PACK` | empty | **Untested.** Points the DSpark draft model at `…-thor-drafter`. vLLM loads the draft model by reading its whole checkpoint directory, so with the full pack it re-reads all 311 GB, ~23 of the ~85 cold-start minutes on HDD. |
-| `HOST`, `PORT`, `SERVED`, `CACHE_DIR` | `127.0.0.1`, `8000`, `deepseek-v4.1-flash-1017`, `$WORK/cache` | |
-| `DRY_RUN` | `0` | `1` prints the exact server command (API key masked) and exits. |
+- `1214/bench/bench_speed_matrix.py`: sweeps single-stream length (`2K–46K`), short concurrency (`c=1,4,8,16`), and 13K long-context concurrency (`c=1,4`) with live VRAM/RAM/power telemetry.
+- `1214/bench/kl_eval.py`: captures and scores top-512 held-out KL divergence, top-1/top-5 agreement, and PPL against official FP8 across `neutral`, `code`, and `agentic` domains.
 
-Everything else (`MAX_MODEL_LEN`, `KV_MEM`, `SPEC_K`, `VISION`, `THINKING`, `THOR_*`, `EXL3_*`, …) behaves as in the
-recipe's `serve/serve.sh`. The recipe's `README.md` explains each setting.
+---
 
-Optional:
-- `scripts/share-acl.sh` lets a second local account (e.g. a service user) run the server from this tree read-only.
-- `scripts/monitor.sh` logs RAM and VRAM during a launch.
+## DeepSeek-V4.1-Flash-1017 (EXL3 3 bpw & `llama.cpp` GGUF)
 
-## Architecture
+All original 1017 scripts, patches, and benchmark suites remain intact at the repository root:
 
-![Serving architecture: client, vLLM scheduler, two GPUs with tensor parallelism, host RAM, disk](docs/architecture.en.svg)
+- **EXL3 3 bpw rootless pipeline (`scripts/`):**
+  - `scripts/fetch.sh` → `scripts/build-bwrap.sh` → `scripts/download.sh` (`PixelML/DeepSeek-V4.1-Flash-1017-EXL3-3bpw` @ `3d095b72` + official 1017 shards 47–48 @ `1bae0e10`) → `scripts/prepare_pack.sh` (`assemble_pack_1017.py`) → `scripts/serve-bwrap.sh`.
+  - Checksums for official 1017 Engram shards:
+    - `76a05106ece259be83d1bfea0dcb54f23377864ee60fd321690f35e6698a2af5  model-00047-of-00048.safetensors`
+    - `9dc51433e195bc78b5ad846b68643cc0351d3b174e5e4309222d3b7402c83afd  model-00048-of-00048.safetensors`
+  - Original 1017 evaluation harness & outputs: [results/README.md](results/README.md) (`results/eval/run_all.sh`).
+- **`llama.cpp` / GGUF route (`patches/llama.cpp/`):**
+  - 7 patches on top of [ggml-org/llama.cpp#28696](https://github.com/ggml-org/llama.cpp/pull/28696) (long-context candidate mask, fused lightning indexer, multi-GPU & `llama-imatrix` fixes), raising Q2_K GGUF 16K decode from 23 to 45 tok/s on 2× RTX PRO 6000 (`-ts 48,52`). Details: [docs/LLAMACPP-FIXES.md](docs/LLAMACPP-FIXES.md).
 
-- vLLM runs up to 8 requests at once (`--max-num-seqs 8`); more wait in its queue. All running requests share one fp8
-  KV pool of ~1.07M tokens, so a single 1M-token request fills it.
-- Each GPU (TP2) holds half of every layer: 70% of the routed experts (~71 GB, estimate), the FP8 non-routed layers,
-  the drafter and CUDA graphs. The other 30% of the experts and the int4 Engram tables live in pinned host RAM and are
-  read over PCIe. The all-reduce between the two GPUs goes through host shared memory.
-- One stream decodes at 89–112 tok/s, two at 59–70 tok/s each; total throughput stops growing after about 4 streams.
-
-Details, memory tables and tuning knobs: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## llama.cpp / GGUF route
-
-We also ran the model as a GGUF with llama.cpp on the same two GPUs, on top of the unmerged DeepSeek V4.1 PR
-[ggml-org/llama.cpp#28696](https://github.com/ggml-org/llama.cpp/pull/28696). That needed 7 patches (long-context
-candidate selection, faster indexer and decode, multi-GPU and `llama-imatrix` fixes) plus `-ts 48,52` on 2 GPUs. With
-them, single-stream decode of a Q2_K GGUF at 16K context went from 23 to 45 tok/s. The patches are in
-[`patches/llama.cpp/`](patches/llama.cpp/); what each one does, how to build, and the numbers:
-[docs/LLAMACPP-FIXES.md](docs/LLAMACPP-FIXES.md).
-
-## Benchmarks
-
-`results/eval/run_all.sh` runs the speed, needle and quality suites against a running server (see
-[results/README.md](results/README.md)). `results/eval/make_samples.py` rebuilds the fixed samples from Hugging Face
-datasets; the datasets are not redistributed here.
-
-## Known issues
-
-- **Prefill is ~5K tok/s, half of the ~10K the diffbot card reports on the same GPUs.** We think the cause is mostly the
-  host-memory all-reduce forced by `NCCL_P2P_DISABLE=1`; this was not measured. Decode is likely affected by a few percent at most.
-- **Cold start takes ~85 min from an HDD:**
-  - 23 min to read 311 GB;
-  - 35 min of re-reads during weight post-processing, because free RAM is too small to keep the page cache;
-  - ~23 min for the drafter, which re-reads the whole checkpoint.
-
-  NVMe for the pack and `DRAFT_PACK` should cut most of this.
-- **Thinking mode sometimes reasons past 16K tokens** under concurrency (HumanEval 5/50, MMLU-Pro 9/64). Re-run one at
-  a time, most of these finish normally. DeepSeek recommends `max_tokens` ≥ 256K.
-- **4 concurrent streams get only 33–40 tok/s each.** The cold-expert plan is not tuned for 1017.
-- **Quality is only spot-checked.** n = 50–200 per benchmark, and the routed experts are uncalibrated. No KL or perplexity
-  measurement against the original model.
+---
 
 ## Pinned versions
 
 | Component | Version |
 |---|---|
-| vLLM image | `vllm/vllm-openai@sha256:8896fd7b29fc4ee7ce839f146cb4757984c476ec79d0234ffa8c995dee6e339a` (nightly-5555a2d8, vLLM 0.31.1rc1.dev376+g5555a2d8f, torch 2.13.0+cu130, FlashInfer 0.7.0.post1, NCCL 2.30.7) |
-| diffbot recipe | `diffbot/DeepSeek-V4.1-Flash-EXL3-3bpw-2x-RTX-PRO-6000@6062be5f0f43c50ba562ef4e7087d4fc83eea36c` (`recipe/`, `config.json`) |
-| vllm-exl3 | `vcruz305/vllm-exl3@d3cfd394920360d69f820d2dc96f8292a9e10283` + the recipe's `patches/vllm-exl3/exl3-thor.patch` |
+| vLLM image (1214 & 1017) | `vllm/vllm-openai@sha256:8896fd7b29fc4ee7ce839f146cb4757984c476ec79d0234ffa8c995dee6e339a` (nightly-5555a2d8, torch 2.13.0+cu130, FlashInfer 0.7.0.post1, NCCL 2.30.7) |
+| diffbot 1214 recipe | `diffbot/DeepSeek-V4.1-Flash-1214-EXL3-3bpw-2x-RTX-PRO-6000@f39eeeba84861e62350d19ed7f9152e7db93fd4a` |
+| diffbot 1017 recipe | `diffbot/DeepSeek-V4.1-Flash-EXL3-3bpw-2x-RTX-PRO-6000@6062be5f0f43c50ba562ef4e7087d4fc83eea36c` |
+| vllm-exl3 | `vcruz305/vllm-exl3@d3cfd394920360d69f820d2dc96f8292a9e10283` |
 | ExLlamaV3 | `turboderp-org/exllamav3@5be886578ec80324c2c715269387be2058724b6e` |
-| sfxnz recipe | `sfxnz/DeepSeek-V4.1-Flash-EXL3-vLLM-2x-DGX-Spark@460ac89c7df1eea4db8a731f1feb807f1584f359` (`docker/patch` helpers) |
-| Weights | `PixelML/DeepSeek-V4.1-Flash-1017-EXL3-3bpw@3d095b724ed4f3abb519cc1cda64c290a0e0b0c5`, `deepseek-ai/DeepSeek-V4.1-Flash-1017@1bae0e1088993b9b82de08f59de5be5a34e42170` |
+| sfxnz recipe | `sfxnz/DeepSeek-V4.1-Flash-EXL3-vLLM-2x-DGX-Spark@460ac89c7df1eea4db8a731f1feb807f1584f359` |
+| Official 1214 weights | `deepseek-ai/DeepSeek-V4.1-Flash-1214@1589ebaad349c28fa53ee02584ff0b48c1728522` |
+| 1017 weights | `PixelML/DeepSeek-V4.1-Flash-1017-EXL3-3bpw@3d095b724ed4f3abb519cc1cda64c290a0e0b0c5`, `deepseek-ai/DeepSeek-V4.1-Flash-1017@1bae0e1088993b9b82de08f59de5be5a34e42170` |
 | crane | go-containerregistry v0.22.1 |
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `scripts/` | `env.sh` (settings), `fetch.sh`, `build-bwrap.sh`, `download.sh`, `prepare_pack.sh` + `assemble_pack_1017.py`, `serve-bwrap.sh`, `ctr.sh` (bubblewrap runner), `share-acl.sh`, `nccl_test.py`, `monitor.sh` |
-| `patches/` | How our derived scripts differ from the diffbot recipe files they started from (`serve.sh`, `docker/build.sh`, `quantize/assemble_pack.py`). For reference only; the scripts in `scripts/` are complete. |
-| `patches/llama.cpp/` | 7 patches for the GGUF route, to apply on top of llama.cpp PR #28696 (see [docs/LLAMACPP-FIXES.md](docs/LLAMACPP-FIXES.md)) |
-| `results/` | Benchmark report ([English](results/README.md), [Chinese](results/REPORT.zh.md)), `summary.json`, per-run and per-item data, eval harness |
-| `docs/` | Architecture notes and diagram ([English](docs/ARCHITECTURE.md), [Chinese](docs/ARCHITECTURE.zh-CN.md)); llama.cpp fixes ([English](docs/LLAMACPP-FIXES.md), [Chinese](docs/LLAMACPP-FIXES.zh-CN.md)) |
+| `1214/quantize/` | Multi-domain calibration, dual-bitrate Smart-YAQA quantizer (`K=3,2`), Balanced-RD & optimal pack assemblers |
+| `1214/runtime/` | Rootless 1214 runtime builder (`build_runtime.sh`), `ctr.sh`, `env.sh`, and `serve_opt.sh` (`GPU_SPEEDUPS=3`) |
+| `1214/bench/` | Concurrency/length TPS matrix (`bench_speed_matrix.py`) and top-512 held-out KL evaluator (`kl_eval.py`) |
+| `1214/results/` | 1214 benchmark report ([EN](1214/results/README.md), [ZH](1214/results/REPORT.zh-CN.md)), `plan-rd-cold2.json`, and all raw JSON/telemetry snapshots |
+| `scripts/` | 1017 rootless build, download, assembly, serve, and monitoring scripts (`serve-bwrap.sh`, `assemble_pack_1017.py`, `nccl_test.py`) |
+| `patches/` | Reference diffs against diffbot 1017 recipe + 7 `patches/llama.cpp/` patches for GGUF |
+| `results/` | 1017 benchmark report ([EN](results/README.md), [ZH](results/REPORT.zh.md)), eval harness, and raw 1017 data |
+| `docs/` | Architecture & PCIe/VRAM/RAM deep-dive ([EN](docs/ARCHITECTURE.md), [ZH](docs/ARCHITECTURE.zh-CN.md)) + SVG diagrams; `llama.cpp` fixes ([EN](docs/LLAMACPP-FIXES.md), [ZH](docs/LLAMACPP-FIXES.zh-CN.md)) |
 
 ## Credits
 
-- **DeepSeek-AI**: DeepSeek-V4.1-Flash-1017 (MIT).
-- **diffbot**: the 2× RTX PRO 6000 serving recipe: vLLM sm_120 fixes, xmoe / xmoe_do kernels, host-RAM experts, int4
-  Engram, and the serve, build and quantize scripts.
-- **PixelML**: the 1017 EXL3 3 bpw quantization.
-- **coolbho3k**: the original V4.1-Flash EXL3 3 bpw pack and settings.
-- **sfxnz**: the V4.1 EXL3 vLLM recipe for 2× DGX Spark.
+- **DeepSeek-AI**: DeepSeek-V4.1-Flash-1214 & DeepSeek-V4.1-Flash-1017 (MIT).
+- **diffbot**: 2× RTX PRO 6000 serving recipes (`sm_120` fixes, `xmoe`/`xmoe_bulk`/`xmoe_do` kernels, host-RAM cold experts, int4 Engram, DSpark N219 & compact 1M KV).
+- **PixelML** & **coolbho3k**: 1017 / legacy EXL3 3 bpw packs and baseline layouts.
+- **sfxnz**: 2× DGX Spark V4.1 EXL3 vLLM recipe helpers.
 - **turboderp**: ExLlamaV3.
-- **vcruz305 and Mia's AI Lab**: vllm-exl3.
-- **The vLLM and FlashInfer teams.**
+- **vcruz305 & Mia's AI Lab**: vllm-exl3.
+- **The vLLM, FlashInfer, and llama.cpp teams.**
 
 See [NOTICE.md](NOTICE.md) for licenses.

@@ -1,0 +1,11 @@
+{
+  "positions": 49152,
+  "kl_mean_nats": 0.067206,
+  "kl_p95_nats": 0.342642,
+  "rev_kl_mean_nats": 0.075965,
+  "top1_agreement": 93.538,
+  "top5_agreement": 99.524,
+  "ref_ppl": 1.9172,
+  "cand_ppl": 1.9813,
+  "delta_ppl_pct": 3.3441
+}

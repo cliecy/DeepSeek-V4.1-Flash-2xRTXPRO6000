@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" width="960" height="520" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#2563eb"/></marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#059669"/></marker>
+    <marker id="a-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 z" fill="#d97706"/></marker>
+  </defs>
+  <rect width="960" height="520" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+
+  <!-- Header -->
+  <text x="24" y="30" font-size="16" font-weight="700" fill="#0f172a">DeepSeek-V4.1-Flash-1214 · Smart-YAQA Balanced-RD (2.729 bpw) on 2× RTX PRO 6000</text>
+  <text x="24" y="48" font-size="11.5" fill="#64748b">1M Context · 143.4 tok/s c=1 / 280.3 tok/s c=16 · Agentic KL 0.00882 · Rootless bwrap + vLLM EXL3</text>
+  <line x1="20" y1="58" x2="940" y2="58" stroke="#e2e8f0"/>
+
+  <!-- GPU VRAM Zone -->
+  <rect x="20" y="70" width="625" height="232" rx="10" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="32" y="90" font-size="12" font-weight="700" fill="#1d4ed8">2× RTX PRO 6000 Blackwell (TP=2 · PCIe PHB · 90.8 GiB idle / 94.95 GiB peak per GPU)</text>
+
+  <g transform="translate(32, 102)">
+    <rect width="142" height="72" rx="8" fill="#ffffff" stroke="#60a5fa"/>
+    <text x="71" y="21" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">MLA Attn + Shared Experts</text>
+    <text x="71" y="39" text-anchor="middle" font-size="10.5" fill="#1d4ed8">Native BF16 / FP8 (zero quant)</text>
+    <text x="71" y="56" text-anchor="middle" font-size="9.5" fill="#475569">+ Embed/LM Head · ~19.7 GiB/GPU</text>
+  </g>
+  <line x1="174" y1="138" x2="196" y2="138" stroke="#2563eb" stroke-width="1.8" marker-end="url(#a-blue)"/>
+
+  <g transform="translate(200, 112)">
+    <rect width="84" height="52" rx="8" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="42" y="23" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e3a8a">MoE Router</text>
+    <text x="42" y="40" text-anchor="middle" font-size="10" fill="#1d4ed8">Top-K</text>
+  </g>
+
+  <path d="M284,128 L322,128" stroke="#059669" stroke-width="2.2" marker-end="url(#a-green)"/>
+  <text x="303" y="121" text-anchor="middle" font-size="9.5" font-weight="700" fill="#059669">88.0% hit</text>
+  <g transform="translate(326, 100)">
+    <rect width="184" height="66" rx="8" fill="#059669" stroke="#047857"/>
+    <text x="92" y="21" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff">Hot Experts · EXL3 3-bit</text>
+    <text x="92" y="39" text-anchor="middle" font-size="10" fill="#d1fae5">11,200 / 15,360 in VRAM (72.9%)</text>
+    <text x="92" y="55" text-anchor="middle" font-size="9.5" fill="#ecfdf5">~69.6 GiB/GPU · Blackwell xmoe_bulk</text>
+  </g>
+
+  <path d="M242,164 L242,216 L322,216" fill="none" stroke="#d97706" stroke-width="1.8" marker-end="url(#a-amber)"/>
+  <text x="282" y="209" text-anchor="middle" font-size="9.5" font-weight="700" fill="#d97706">12.0% cold</text>
+  <g transform="translate(326, 180)">
+    <rect width="184" height="72" rx="8" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.4"/>
+    <text x="92" y="20" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b45309">512-Slot GPU LRU Cache</text>
+    <text x="92" y="38" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e">EXL3_HOST_CACHE_HOT=0 (2-bit path)</text>
+    <text x="92" y="56" text-anchor="middle" font-size="9.5" fill="#78350f">+ 1M Compact FP8 KV (~5.6 GiB/GPU)</text>
+  </g>
+
+  <g transform="translate(526, 100)">
+    <rect width="106" height="152" rx="8" fill="#f5f3ff" stroke="#8b5cf6"/>
+    <text x="53" y="24" text-anchor="middle" font-size="11.5" font-weight="700" fill="#5b21b6">DSpark K=5</text>
+    <text x="53" y="42" text-anchor="middle" font-size="10.5" fill="#6d28d9">EXL3 3-bit</text>
+    <text x="53" y="58" text-anchor="middle" font-size="10" fill="#7c3aed">5.43 GiB</text>
+    <line x1="14" y1="74" x2="92" y2="74" stroke="#c4b5fd"/>
+    <text x="53" y="96" text-anchor="middle" font-size="11" font-weight="700" fill="#4c1d95">7.22 tok/step</text>
+    <text x="53" y="122" text-anchor="middle" font-size="11.5" font-weight="700" fill="#5b21b6">143.4 tok/s</text>
+  </g>
+  <line x1="510" y1="133" x2="524" y2="133" stroke="#059669" stroke-width="1.6" marker-end="url(#a-green)"/>
+  <line x1="510" y1="216" x2="524" y2="216" stroke="#d97706" stroke-width="1.6" marker-end="url(#a-amber)"/>
+
+  <!-- AllReduce bar -->
+  <rect x="32" y="264" width="600" height="26" rx="6" fill="#dbeafe" stroke="#60a5fa"/>
+  <text x="332" y="281" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1e3a8a">Inter-GPU TP=2 AllReduce (80×/step): DS41_CAR_PCIE_IPC=1 + DS41_FP8AR=1 (FP8 halves PCIe bytes)</text>
+
+  <!-- Host RAM Zone -->
+  <rect x="670" y="70" width="270" height="232" rx="10" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="682" y="90" font-size="11.5" font-weight="700" fill="#b45309">Pinned Host RAM (160.4 / 245 GiB · 84.6 GiB free)</text>
+
+  <g transform="translate(684, 104)">
+    <rect width="242" height="84" rx="8" fill="#ffffff" stroke="#fbbf24"/>
+    <text x="121" y="23" text-anchor="middle" font-size="11.5" font-weight="700" fill="#92400e">Cold Experts · EXL3 2-bit (4,160)</text>
+    <text x="121" y="44" text-anchor="middle" font-size="10.5" fill="#78350f">~34.5 GiB total (-48% vs 3-bit)</text>
+    <text x="121" y="65" text-anchor="middle" font-size="9.5" font-weight="700" fill="#b45309">EXL3_HOST_THP=0 (no 2MB oomd stall)</text>
+  </g>
+
+  <g transform="translate(684, 202)">
+    <rect width="242" height="84" rx="8" fill="#ffffff" stroke="#94a3b8"/>
+    <text x="121" y="24" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Engram Tables · INT4 Quantized</text>
+    <text x="121" y="45" text-anchor="middle" font-size="10.5" fill="#334155">192M rows × 256 · 103.3 GiB disk</text>
+    <text x="121" y="66" text-anchor="middle" font-size="9.5" fill="#64748b">Pinned host lookup · exact scales</text>
+  </g>
+
+  <!-- PCIe Link -->
+  <path d="M684,146 C654,146 654,216 512,216" fill="none" stroke="#d97706" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#a-amber)"/>
+  <rect x="635" y="172" width="44" height="18" rx="4" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="657" y="184" text-anchor="middle" font-size="9.5" font-weight="700" fill="#92400e">PCIe</text>
+
+  <!-- 40-Layer Distribution Panel -->
+  <rect x="20" y="314" width="920" height="194" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text x="32" y="333" font-size="11.5" font-weight="700" fill="#0f172a">40-Layer Balanced-RD Allocation (384 experts/layer): Anchor ≥320 (L0–3, L36–39), Floor ≥240 vs Pure Global RD (red dashed)</text>
+  <line x1="52" y1="473.0" x2="920" y2="473.0" stroke="#e2e8f0"/><text x="45" y="476.5" text-anchor="end" font-size="9.5" fill="#64748b">0</text><line x1="52" y1="433.0" x2="920" y2="433.0" stroke="#e2e8f0"/><text x="45" y="436.5" text-anchor="end" font-size="9.5" fill="#64748b">120</text><line x1="52" y1="393.0" x2="920" y2="393.0" stroke-dasharray="4 3" stroke="#94a3b8"/><text x="45" y="396.5" text-anchor="end" font-size="9.5" fill="#64748b">240</text><line x1="52" y1="366.3" x2="920" y2="366.3" stroke-dasharray="4 3" stroke="#94a3b8"/><text x="45" y="369.8" text-anchor="end" font-size="9.5" fill="#64748b">320</text><line x1="52" y1="345.0" x2="920" y2="345.0" stroke="#e2e8f0"/><text x="45" y="348.5" text-anchor="end" font-size="9.5" fill="#64748b">384</text><rect x="55.0" y="345" width="15.6" height="21.3" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="55.0" y="366.3" width="15.6" height="106.7" fill="#0891b2" rx="1.5"/><text x="62.8" y="486" text-anchor="middle" font-size="9" fill="#64748b">L00</text><rect x="76.7" y="345" width="15.6" height="21.3" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="76.7" y="366.3" width="15.6" height="106.7" fill="#0891b2" rx="1.5"/><rect x="98.4" y="345" width="15.6" height="21.3" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="98.4" y="366.3" width="15.6" height="106.7" fill="#0891b2" rx="1.5"/><text x="106.2" y="486" text-anchor="middle" font-size="9" fill="#64748b">L02</text><rect x="120.1" y="345" width="15.6" height="21.3" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="120.1" y="366.3" width="15.6" height="106.7" fill="#0891b2" rx="1.5"/><rect x="141.8" y="345" width="15.6" height="15.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="141.8" y="360.0" width="15.6" height="113.0" fill="#2563eb" rx="1.5"/><text x="149.7" y="486" text-anchor="middle" font-size="9" fill="#64748b">L04</text><rect x="163.5" y="345" width="15.6" height="12.3" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="163.5" y="357.3" width="15.6" height="115.7" fill="#2563eb" rx="1.5"/><rect x="185.2" y="345" width="15.6" height="14.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="185.2" y="359.0" width="15.6" height="114.0" fill="#2563eb" rx="1.5"/><text x="193.1" y="486" text-anchor="middle" font-size="9" fill="#64748b">L06</text><rect x="206.9" y="345" width="15.6" height="11.3" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="206.9" y="356.3" width="15.6" height="116.7" fill="#2563eb" rx="1.5"/><rect x="228.6" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="228.6" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><text x="236.5" y="486" text-anchor="middle" font-size="9" fill="#64748b">L08</text><rect x="250.3" y="345" width="15.6" height="17.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="250.3" y="362.0" width="15.6" height="111.0" fill="#2563eb" rx="1.5"/><rect x="272.0" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="272.0" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><text x="279.9" y="486" text-anchor="middle" font-size="9" fill="#64748b">L10</text><rect x="293.7" y="345" width="15.6" height="9.3" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="293.7" y="354.3" width="15.6" height="118.7" fill="#2563eb" rx="1.5"/><rect x="315.4" y="345" width="15.6" height="9.7" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="315.4" y="354.7" width="15.6" height="118.3" fill="#2563eb" rx="1.5"/><text x="323.2" y="486" text-anchor="middle" font-size="9" fill="#64748b">L12</text><rect x="337.1" y="345" width="15.6" height="6.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="337.1" y="351.0" width="15.6" height="122.0" fill="#2563eb" rx="1.5"/><rect x="358.8" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="358.8" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><text x="366.7" y="486" text-anchor="middle" font-size="9" fill="#64748b">L14</text><rect x="380.5" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="380.5" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><rect x="402.2" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="402.2" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><text x="410.1" y="486" text-anchor="middle" font-size="9" fill="#64748b">L16</text><rect x="423.9" y="345" width="15.6" height="36.3" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="423.9" y="381.3" width="15.6" height="91.7" fill="#2563eb" rx="1.5"/><rect x="445.6" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="445.6" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><text x="453.4" y="486" text-anchor="middle" font-size="9" fill="#64748b">L18</text><rect x="467.3" y="345" width="15.6" height="29.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="467.3" y="374.0" width="15.6" height="99.0" fill="#2563eb" rx="1.5"/><rect x="489.0" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="489.0" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><text x="496.9" y="486" text-anchor="middle" font-size="9" fill="#64748b">L20</text><rect x="510.7" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="510.7" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><rect x="532.4" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="532.4" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><text x="540.2" y="486" text-anchor="middle" font-size="9" fill="#64748b">L22</text><rect x="554.1" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="554.1" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><rect x="575.8" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="575.8" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><text x="583.6" y="486" text-anchor="middle" font-size="9" fill="#64748b">L24</text><rect x="597.5" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="597.5" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><rect x="619.2" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="619.2" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><text x="627.0" y="486" text-anchor="middle" font-size="9" fill="#64748b">L26</text><rect x="640.9" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="640.9" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><rect x="662.6" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="662.6" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><text x="670.5" y="486" text-anchor="middle" font-size="9" fill="#64748b">L28</text><rect x="684.3" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="684.3" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><rect x="706.0" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="706.0" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><text x="713.9" y="486" text-anchor="middle" font-size="9" fill="#64748b">L30</text><rect x="727.7" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="727.7" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><rect x="749.4" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="749.4" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><text x="757.2" y="486" text-anchor="middle" font-size="9" fill="#64748b">L32</text><rect x="771.1" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="771.1" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><rect x="792.8" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="792.8" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><text x="800.6" y="486" text-anchor="middle" font-size="9" fill="#64748b">L34</text><rect x="814.5" y="345" width="15.6" height="48.0" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="814.5" y="393.0" width="15.6" height="80.0" fill="#6366f1" rx="1.5"/><rect x="836.2" y="345" width="15.6" height="21.3" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="836.2" y="366.3" width="15.6" height="106.7" fill="#0891b2" rx="1.5"/><text x="844.0" y="486" text-anchor="middle" font-size="9" fill="#64748b">L36</text><rect x="857.9" y="345" width="15.6" height="21.3" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="857.9" y="366.3" width="15.6" height="106.7" fill="#0891b2" rx="1.5"/><rect x="879.6" y="345" width="15.6" height="21.3" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="879.6" y="366.3" width="15.6" height="106.7" fill="#0891b2" rx="1.5"/><text x="887.5" y="486" text-anchor="middle" font-size="9" fill="#64748b">L38</text><rect x="901.3" y="345" width="15.6" height="21.3" fill="#f59e0b" fill-opacity="0.26" rx="1.5"/><rect x="901.3" y="366.3" width="15.6" height="106.7" fill="#0891b2" rx="1.5"/><text x="909.1" y="486" text-anchor="middle" font-size="9" fill="#64748b">L39</text><polyline points="62.9,345.3 84.5,346.3 106.2,345.7 127.9,345.0 149.7,345.0 171.3,345.0 193.0,345.0 214.8,345.0 236.4,345.7 258.1,345.0 279.9,346.0 301.6,345.0 323.2,345.0 344.9,345.0 366.7,346.3 388.4,345.3 410.1,349.3 431.8,345.0 453.4,346.0 475.2,345.0 496.9,441.7 518.5,471.3 540.2,455.3 561.9,470.3 583.6,472.0 605.4,403.3 627.0,428.7 648.8,357.0 670.5,462.0 692.1,470.0 713.9,351.3 735.5,436.3 757.2,345.7 779.0,445.0 800.6,409.3 822.4,357.3 844.0,471.3 865.8,471.3 887.5,469.7 909.1,465.3" fill="none" stroke="#ef4444" stroke-width="2" stroke-dasharray="5 3"/><circle cx="518.5" cy="471.3" r="2.8" fill="#ef4444"/><circle cx="561.9" cy="470.3" r="2.8" fill="#ef4444"/><circle cx="583.6" cy="472.0" r="2.8" fill="#ef4444"/><circle cx="692.1" cy="470.0" r="2.8" fill="#ef4444"/><circle cx="844.0" cy="471.3" r="2.8" fill="#ef4444"/><circle cx="865.8" cy="471.3" r="2.8" fill="#ef4444"/><circle cx="887.5" cy="469.7" r="2.8" fill="#ef4444"/><circle cx="909.1" cy="465.3" r="2.8" fill="#ef4444"/>
+
+  <!-- Legend -->
+  <g transform="translate(46, 496)" font-size="10" fill="#475569">
+    <rect x="0" y="-8" width="10" height="10" rx="2" fill="#0891b2"/><text x="14" y="0">Anchor ≥320 (3-bit)</text>
+    <rect x="155" y="-8" width="10" height="10" rx="2" fill="#2563eb"/><text x="169" y="0">Boosted 275–366 (3-bit)</text>
+    <rect x="330" y="-8" width="10" height="10" rx="2" fill="#6366f1"/><text x="344" y="0">Floor 240 (3-bit)</text>
+    <rect x="475" y="-8" width="10" height="10" rx="2" fill="#f59e0b" fill-opacity="0.35"/><text x="489" y="0">Cold 2-bit (Host RAM)</text>
+    <line x1="640" y1="-3" x2="660" y2="-3" stroke="#ef4444" stroke-width="2" stroke-dasharray="4 2"/><text x="666" y="0">Pure Global RD (starves L21–39)</text>
+  </g>
+</svg>

@@ -1,0 +1,3 @@
+               total        used        free      shared  buff/cache   available
+内存：         245Gi       160Gi        37Gi       241Mi        50Gi        85Gi
+交换：          63Gi        28Gi        35Gi
