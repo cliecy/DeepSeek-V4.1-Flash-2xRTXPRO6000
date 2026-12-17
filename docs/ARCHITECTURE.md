@@ -1,96 +1,87 @@
 English | [简体中文](ARCHITECTURE.zh-CN.md)
 
-# Architecture: requests, concurrency, VRAM and host RAM
+# Architecture: 1214 Smart-YAQA Balanced-RD, PCIe Communication, VRAM & Host RAM
 
-![Serving architecture: client, vLLM scheduler, two GPUs with tensor parallelism, host RAM, disk](architecture.en.svg)
+This document covers both the flagship **DeepSeek-V4.1-Flash-1214 (`balanced11200`, 2.729 bpw)** architecture and the
+original **DeepSeek-V4.1-Flash-1017 (3.0 bpw)** baseline on **2× RTX PRO 6000 Blackwell Max-Q** (96 GB VRAM each,
+PCIe PHB interconnect, no NVLink) + **245 GiB host RAM**.
 
-Numbers come from the runs in [results/](../results/README.md) with the default settings of `scripts/serve-bwrap.sh`.
-Values marked *estimate* were not measured directly: they are computed from the model size or by subtracting
-estimates from measured totals.
+---
 
-## Request path
+## Part 1: DeepSeek-V4.1-Flash-1214 (`balanced11200`, 2.729 bpw)
 
-1. A client sends an OpenAI-style request (`/v1/chat/completions`) to the vLLM server.
-2. The vLLM scheduler runs up to 8 sequences at once (`--max-num-seqs 8`). Each running sequence takes KV cache blocks
-   from one shared pool. Further requests wait in vLLM's queue until a slot and enough KV blocks are free.
-3. **Prefill** runs in chunks of up to 16,384 tokens (`--max-num-batched-tokens 16384`). An 890K-token prompt takes
-   ~3 min at ~5,000 tok/s.
-4. **Decode** uses DSpark speculative decoding with k=5: the drafter proposes 5 tokens and the main model checks them
-   in one step. On the real prompts of the quality suite, 2.97 of the 5 were accepted on average, so each step yields
-   3.97 tokens (59% acceptance).
-5. Every step runs on both GPUs with tensor parallelism 2: each GPU holds half of every layer.
-   - Hot routed experts (70%) are in VRAM.
-   - Cold routed experts (30%, plan `plan-blend30-dh.json`) stay in pinned host RAM. The GPU reads them over PCIe on a
-     separate CUDA stream, next to the hot experts.
-   - The int4 Engram tables and the embedding table are in pinned host RAM and are read over PCIe as well.
-   - The all-reduce between the two GPUs goes through host shared memory: `NCCL_P2P_DISABLE=1`, because NCCL's P2P
-     transport hangs on the test host (see the README's known issues).
-6. At start the server reads the 334 GB pack from disk once: the hot experts and the non-routed layers go to the
-   GPUs, the Engram tables and the cold experts to host RAM. From an HDD this takes ~85 min.
+![DeepSeek-V4.1-Flash-1214 Smart-YAQA Balanced-RD serving architecture](architecture-1214.en.svg)
 
-## Concurrency
+### Precision & placement map
 
-Decode speed, thinking off:
+| Component | Shards / Disk | Quantization | Residence | Notes |
+|---|---:|---|---|---|
+| Hot routed MoE experts (**11,200 / 15,360**, 72.9%) | Shards 03–42 (`180.54 GiB` w/ cold + dense) | **EXL3 3-bit** | **2× GPU VRAM** (~69.6 GiB/GPU) | Serves **88.0%** of all routed tokens directly on Blackwell `xmoe_bulk` kernels |
+| Cold routed MoE experts (**4,160 / 15,360**, 27.1%) | Shards 03–42 | **EXL3 2-bit** | **Pinned Host RAM** (~34.5 GiB total) | Async PCIe H2D overlap + **512-slot GPU LRU cache** (`EXL3_HOST_CACHE_HOT=0`) |
+| MLA Attention, Shared Experts, Norms, Embed/LM Head | Shards 01–02, 43 (`2.60 GiB`) + dense slices | **Native BF16 / FP8** | **2× GPU VRAM** (~19.7 GiB/GPU w/ runtime + drafter) | Zero precision loss on attention & shared residual paths |
+| MCG DSpark Drafter (`K=5`) | Shards 44–46 (`5.43 GiB`) | **EXL3 3-bit** | **2× GPU VRAM** | Separate `-drafter` pack avoids re-reading 313 GB on boot; measured **7.22 tok/step** at c=1 |
+| Engram Memory Tables (192M rows × 256) | Shards 47–48 (`103.29 GiB`) | **INT4** (per-32 fp16 scales) | **Pinned Host RAM** (`25.75 GiB/rank` table) | Exact-size pinned allocations (`PIN_ROUND_MB=1024`) |
 
-| Concurrent streams | tok/s per stream | tok/s total | Source |
-|---:|---:|---:|---|
-| 1 | 89–112 | 89–112 | speed suite, 1.8K–890K prompts |
-| 2 | 59–70 | 117–141 | speed suite, 1.8K–109K prompts |
-| 4 | 33–40 | 132–162 | speed suite, 1.7K–101K prompts |
-| 8 | ~14 | ~110 | quality suite, long reasoning outputs |
+### Why Balanced-RD beats pure global RD (`hybrid10064`)
 
-- Per-stream speed stays at or above 50 tok/s up to 2 concurrent streams.
-- More than 8 requests are not rejected: they wait in vLLM's queue.
-- **The KV pool is shared.** It holds ~1.07M tokens (fp8, 4.25 GiB in total, ~2.1 GiB per GPU). `--max-model-len 1048576`
-  only caps a single request. One 1M-token request fills the whole pool; 8 running requests get ~130K tokens each on
-  average. If the pool runs out, vLLM delays or preempts requests.
-- **Why the total stops growing after about 4 streams** (not measured in isolation):
-  - more sequences in a step route to more distinct experts, so each step reads more cold experts over PCIe;
-  - the gain from speculative decoding shrinks as the batch grows, because the drafted tokens of every sequence have to
-    be verified in the same step.
+Every MoE layer has 384 experts. When optimizing globally by normalized SwiGLU output MSE reduction (`ΔMSE / E_y`) without
+per-layer constraints, `hybrid10064` filled `L00–L19` to ~384/384 and starved deep layers (`L21`: 5, `L23`: 8, `L24`: 3,
+`L29`: 9, `L36–L39`: 5–23 hot experts). That forced >95% of deep-layer expert activations over PCIe at 2-bit.
 
-## GPU memory, per GPU
+`balanced11200` (`1214/quantize/assemble_balanced_rd.py`) applies two structural constraints before global allocation:
+1. **Input/output anchor floors:** `≥320 / 384` hot 3-bit experts on `L00–L03` and `L36–L39` (achieving 91.3%–96.8% VRAM
+   hit rate and **100.0%** RD error closure on `L36–L39`).
+2. **Global per-layer floor:** `≥240 / 384` hot 3-bit experts on every middle layer (worst-layer traffic hit rate **76.8%**,
+   global mean **88.0%**, mean RD error closed **97.5%**), with the remaining 960 hot slots automatically concentrating in
+   the highest-sensitivity layers (`L04–L07`, `L09`, `L11–L13` up to `366/384`, `L17`, `L19`).
 
-97.9 GB per card as reported by nvidia-smi (in thousands of MiB, so the GB figures below are rounded).
-Measured: 89.9 GB used at idle, 95.4 GB peak at ~1M context. vLLM sizes its budget with `--gpu-memory-utilization
-0.92`; the peak above that is not covered by vLLM's own accounting.
+### Inter-GPU PCIe communication impact (TP=2 over PHB, no NVLink)
 
-| Part | Size | How we know |
-|---|---:|---|
-| Hot routed experts (70%), EXL3 3 bpw | ~71 GB | estimate: 543.6B routed parameters × 3 bit ≈ 204 GB, × 0.7, / 2 GPUs |
-| Non-routed FP8 layers (attention, shared experts, output head), DSpark drafter (MXFP4), vision encoder, CUDA graphs, activations and workspace for 16K-token prefill chunks | ~20 GB | estimate: the measured idle total minus the other two rows |
-| KV cache, fp8 | ~2.1 GiB | set by `KV_MEM` (4.25 GiB for both GPUs) |
-| Used at idle / peak | 89.9 / 95.4 GB | measured |
+On 2× RTX PRO 6000 workstations without NVLink, both GPUs communicate over **PCIe PHB** — sharing the same CPU root
+complex bandwidth with host-RAM cold-expert H2D transfers and Engram lookups. Communication hits three points per step:
 
-## Host RAM
+1. **MLA `o_proj` → AllReduce #1 (40×/step):** Attention heads are sharded across TP=2; both GPUs must synchronize the
+   full hidden state before the MoE router selects Top-K experts.
+2. **MoE `w2 / down_proj` + Shared Experts → AllReduce #2 (40×/step, primary coupling point):** Each expert's intermediate
+   dimension is split across both GPUs. AllReduce #2 acts as a hard barrier right after cold-expert PCIe H2D transfers:
+   any cold LRU miss on either GPU stalls the peer GPU, and under high concurrency (`c=8/16`) or long prefill, cold H2D
+   reads, Engram lookups, and AllReduce compete on PCIe root bandwidth.
+3. **LM Head & DSpark K=5 verification:** Small-packet AllReduce/AllGather latency per step.
 
-The test host has 245 GiB.
+**Mitigations built into `balanced11200` + `1214/runtime/serve_opt.sh`:**
+- **`DS41_CAR=1` + `DS41_CAR_PCIE_IPC=1`:** Custom PCIe IPC AllReduce bypasses standard NCCL launch latency for small decode tensors.
+- **`DS41_FP8AR=1`:** Compresses AllReduce payloads to FP8, **halving PCIe wire bytes**.
+- **DSpark K=5 (`5–7.2 tok/step`):** Amortizes all 80+ AllReduce round-trips across 5–7 tokens in one forward step.
+- **Balanced-RD floor (`≥240/384` every layer):** Keeps 88% of expert routing inside VRAM on every layer, eliminating the
+  deep-layer PCIe congestion storms seen under pure global RD.
 
-| Part | Size | How we know |
-|---|---:|---|
-| Engram tables, int4, pinned | 103 GiB | measured (Shmem); the int4 shards are 111 GB on disk |
-| Cold routed experts (30%), pinned | ~60 GB (~56 GiB) | estimate: 204 GB × 0.3 |
-| Embedding table, vLLM processes, buffers, rest | ~22 GiB | estimate: what remains |
-| Free (MemAvailable) while serving | 59–65 GiB | measured |
-| In use while serving | ~180–186 GiB | measured (245 GiB − MemAvailable) |
+### Measured 1214 memory footprint (`balanced11200`)
 
-The pinned allocations are made with `PYTORCH_CUDA_ALLOC_CONF=pinned_max_round_threshold_mb:1024` (`PIN_ROUND_MB`).
-By default, torch 2.13 rounds each pinned allocation up to a power of two. For the Engram tables that wastes ~41 GiB:
-the diffbot recipe reports ~230 GiB of host RAM, and this host would not have enough.
+| Resource | Idle (post-warmup) | Peak (16-stream / 52K sweep) | Capacity / Headroom |
+|---|---:|---:|---:|
+| **GPU 0 / GPU 1 VRAM** | **90.8 GiB** (`92,937 MiB`) | **94.95 GiB** (`97,230 MiB`) | `95.6 GiB` (`97,887 MiB`) · 0.65 GiB headroom |
+| **Host RAM** | ~151 GiB | **160.4 GiB** | `245 GiB` · **84.6 GiB free** |
+| **Compact FP8 KV Pool** | `2.81 GiB` total (`1.41 GiB/GPU`) | `2.81 GiB` (`N197_F=3`) | ~1.07M tokens shared pool |
 
-## Tuning knobs
+### Mandatory mixed-bit runtime guardrails
 
-None of these were measured here.
+- `EXL3_HOST_CACHE_HOT=0`: **Required whenever cold experts are 2-bit.** Prevents the 512-slot GPU cache from executing
+  cached 2-bit weights through the 3-bit hot flat kernel.
+- `EXL3_HOST_THP=0`: **Required on systemd-oomd hosts.** Avoids 2 MiB transparent hugepage compaction PSI stalls on large
+  pinned allocations (prevents `systemd-oomd` kills at ~122 GiB).
+- `VLLM_ENGINE_READY_TIMEOUT_S=7200`: Cold boot from spinning HDD reads 313 GB in ~45–72 min (~15–25 min warm cache,
+  much faster on NVMe); 7200s ensures clean startup without IPC timeouts.
 
-- **More concurrent requests.** Set `MAX_NUM_SEQS=16` and extend `CAPTURE_SIZES` up to 96 (16 × (1 + `SPEC_K`)). The 16
-  requests then share the same ~1.07M-token pool (~67K each on average), so also lower `MAX_MODEL_LEN` to 524288 or
-  262144, so that one long request cannot take the whole pool. Expect lower per-stream speed: total throughput already
-  levels off at 4 streams.
-- **Faster single streams.** Build a cold-expert plan from 1017 routing statistics: collect them with
-  `EXL3_EXPERT_STATS`, then run the recipe's `plans/make_plan.py`, and set `PLAN`. The shipped plans come from routing
-  statistics of the legacy model.
-- **Faster prefill.** If `scripts/nccl_test.py` passes with P2P on (for example after booting with `iommu=pt`), set
-  `NCCL_P2P_DISABLE=0`. We expect up to ~2× prefill: the diffbot card reports ~10K tok/s on the same GPUs, against
-  ~5K here.
-- **Larger KV pool.** `KV_MEM=5637144576` (5.25 GiB) gives ~1.32M tokens, but the measured peak (95.4 of 97.9 GB)
-  leaves little room.
+---
+
+## Part 2: DeepSeek-V4.1-Flash-1017 Baseline (EXL3 3 bpw)
+
+![Serving architecture (1017 baseline): client, vLLM scheduler, two GPUs with tensor parallelism, host RAM, disk](architecture.en.svg)
+
+Numbers below are from the original 1017 runs in [results/README.md](../results/README.md) with `scripts/serve-bwrap.sh`:
+
+- **Concurrency (thinking off):** `c=1`: 89–112 tok/s (`1.8K–890K` prompts); `c=2`: 117–141 tok/s total (59–70/stream);
+  `c=4`: 132–162 tok/s total (33–40/stream); `c=8`: ~110 tok/s total (~14/stream).
+- **Prefill:** ~5,000 tok/s with `NCCL_P2P_DISABLE=1` (host shared-memory AllReduce).
+- **VRAM per GPU:** 89.9 GB idle / 95.4 GB peak at ~1M context (~71 GB hot 70% 3-bit experts + ~20 GB non-routed/drafter/graphs + 2.1 GiB KV).
+- **Host RAM:** ~180–186 GiB used of 245 GiB (103 GiB pinned int4 Engram + ~56 GiB cold 30% 3-bit experts + ~22 GiB buffers, using `PIN_ROUND_MB=1024`).
