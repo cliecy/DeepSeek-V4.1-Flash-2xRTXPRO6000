@@ -13,11 +13,13 @@
 | 路线 | 量化与驻留方案 | 单路 Decode | 并发总 Decode | Prefill | 质量 / 精度 | 显存 / 主机内存 |
 |---|---|---:|---:|---:|---|---:|
 | **1214 Smart-YAQA Balanced-RD** *（旗舰主推）* | **2.729 bpw**（11,200 热 3-bit 显存 + 4,160 冷 2-bit 内存 + Int4 Engram + 3-bit DSpark） | **143.4 tok/s**（短文）· 80–91 tok/s（13K–46K） | **194.8**（4路）· **233.4**（8路）· **280.3 tok/s**（16路） | **10.8–11.0K tok/s** | 对比官方 FP8 KL：**Agentic 0.00882**（ΔPPL +0.11%，Top-1 98.2%），Code 0.03844，Neutral 0.05820 | 90.8 空闲 / 94.95 峰值 GiB · **160.4 GiB** 内存 |
+| **1214 GGUF（`LM Studio` / 主线 `llama.cpp`）** *（零门槛一键部署）* | **`UD-IQ2_S`**（271.6 GiB · 非 Engram 168.6 GiB + Q4_0 Engram）与 **`UD-IQ2_XS`**（217.9 GiB · 非 Engram 157.8 GiB + Q2_K Engram）+ `mmproj` + `dspark` | 原版主线 `llama.cpp`（`e13eac1`）· **无需魔改二进制** | — | — | Smart-YAQA 40 层分级 + `LLAMA_QUANT_DITHER_ZEROS=1` + 控制张量全保护；见 [1214/gguf/README.zh-CN.md](1214/gguf/README.zh-CN.md) | 双 96 GB 显存（`-ts 48,52`）或 **256 GB Mac Studio** |
 | **1017 EXL3 3bpw** *（经典版）* | **3.000 bpw**（70% 显存 / 30% 内存，未校准 PixelML + Int4 Engram + MXFP4 DSpark） | **89–112 tok/s**（2K–890K） | 117–141（2路）· 132–162 tok/s（4路） | 约 5,000 tok/s | 1.0M 大海捞针 15/15；GSM8K 99%、MATH-500 88%（思考开 96%）、HumanEval 98%、MMLU-Pro 75%、C-Eval 93%、工具调用 10/10 | 89.9 空闲 / 95.4 峰值 GiB · 约 186 GiB 内存 |
 | **1017 GGUF（`llama.cpp`）** | IQ2_XS / IQ1_S（含多组 REAP / count 裁剪实验） | 约 45 tok/s（16K，Q2_K + 7 个补丁） | — | — | 见 [docs/LLAMACPP-FIXES.zh-CN.md](docs/LLAMACPP-FIXES.zh-CN.md) | 适配双 96 GB + 主机内存 |
 
 完整数据与文档：
-- **1214 评测报告**：[1214/results/REPORT.zh-CN.md](1214/results/REPORT.zh-CN.md)（[English](1214/results/README.md)）
+- **1214 评测报告（vLLM EXL3 旗舰）**：[1214/results/REPORT.zh-CN.md](1214/results/REPORT.zh-CN.md)（[English](1214/results/README.md)）
+- **1214 LM Studio 一键部署指南（主线 GGUF）**：[1214/gguf/README.zh-CN.md](1214/gguf/README.zh-CN.md)（[English](1214/gguf/README.md)）
 - **1017 评测报告**：[results/REPORT.zh.md](results/REPORT.zh.md)（[English](results/README.md)）
 - **部署结构、显存内存拆解与卡间通信分析**：[docs/ARCHITECTURE.zh-CN.md](docs/ARCHITECTURE.zh-CN.md)（[English](docs/ARCHITECTURE.md)）
 
@@ -33,6 +35,14 @@
 hf download cliecy/DeepSeek-V4.1-Flash-1214-EXL3-2.73bpw-2xRTXPRO6000 --local-dir dsv41-1214
 bash dsv41-1214/run.sh        # 自动检查环境、一次性解包运行时并启动 http://127.0.0.1:8000/v1
 ```
+
+### DeepSeek-V4.1-Flash-1214 — LM Studio 三步一键部署（GGUF，无需魔改二进制）
+
+1. 将 LM Studio 内置的 `llama.cpp` 运行时升级至最新版（*Discover → Runtimes → `llama.cpp`*）。
+2. 在 LM Studio 中直接搜索 **`cliecy/DeepSeek-V4.1-Flash-1214-GGUF`** 并二选一：
+   - **`UD-IQ2_S`**（总 `271.61 GiB` · 非 Engram `168.61 GiB`）：双 RTX PRO 6000 画质优先（建议设置 `Tensor Split = 48,52`）。
+   - **`UD-IQ2_XS`**（总 `217.91 GiB` · 非 Engram `157.83 GiB`）：直接适配 **256 GB Mac Studio**，或在双 RTX PRO 6000 留出 ~34 GiB 显存跑超长上下文。
+3. 直接点击加载：主线 `llama.cpp` 自动将 Engram（`per_layer_token_embd`）懒加载在 CPU/mmap 内存，并自动识别 `mmproj-BF16.gguf` 开启识图。详见 [1214/gguf/README.zh-CN.md](1214/gguf/README.zh-CN.md)。
 
 ### DeepSeek-V4.1-Flash-1017（EXL3 3 bpw）
 
@@ -50,6 +60,7 @@ bash dsv41-1017/run.sh        # 自动检查环境、首次约 4 分钟解包（
 | 仓库 | 基座 | 格式 / 推理栈 | 磁盘体积 | 特点与适用场景 |
 |---|---|---|---:|---|
 | **[DeepSeek-V4.1-Flash-1214-EXL3-2.73bpw-2xRTXPRO6000](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1214-EXL3-2.73bpw-2xRTXPRO6000)** | 1214 | EXL3 Balanced-RD（3b热/2b冷）· vLLM | **292 GiB** | **旗舰主推。** 多域校准 Smart-YAQA，143/280 tok/s，1M 上下文，Agentic KL 0.00882，含一键 `run.sh` |
+| **[DeepSeek-V4.1-Flash-1214-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1214-GGUF)** | 1214 | GGUF `UD-IQ2_S` + `UD-IQ2_XS` · **LM Studio** / `llama.cpp` | **272 / 218 GiB** | **LM Studio 一键版。** 原版主线 `llama.cpp`（PLE 懒加载 Engram），配 `mmproj-BF16` + `dspark-Q8_0`，Smart-YAQA 分层 + 零值抖动修复 |
 | **[DeepSeek-V4.1-Flash-1017-EXL3-3bpw-2xRTXPRO6000](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-EXL3-3bpw-2xRTXPRO6000)** | 1017 | EXL3 3 bpw · vLLM | 311 GiB | 1017 一键包 + sm_120 overlay + `run.sh`；89–112 tok/s，1M 大海捞针 15/15 |
 | **[DeepSeek-V4.1-Flash-1017-UD-IQ2XS-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-UD-IQ2XS-GGUF)** | 1017 | GGUF IQ2_XS · `llama.cpp` | 263 GiB | 完整 384 专家动态 imatrix GGUF（不裁剪专家） |
 | **[DeepSeek-V4.1-Flash-1017-V2-reap288-IQ2XS-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-V2-reap288-IQ2XS-GGUF)** | 1017 | GGUF IQ2_XS · REAP-288 | 224 GiB | REAP 裁剪 25% 专家（每层保留 288/384） |
@@ -185,6 +196,8 @@ bash 1214/runtime/serve_opt.sh
 | ExLlamaV3 | `turboderp-org/exllamav3@5be886578ec80324c2c715269387be2058724b6e` |
 | sfxnz recipe | `sfxnz/DeepSeek-V4.1-Flash-EXL3-vLLM-2x-DGX-Spark@460ac89c7df1eea4db8a731f1feb807f1584f359` |
 | 1214 官方权重 | `deepseek-ai/DeepSeek-V4.1-Flash-1214@1589ebaad349c28fa53ee02584ff0b48c1728522` |
+| 主线 `llama.cpp`（1214 GGUF） | `ggml-org/llama.cpp@e13eac1`（+ 仅量化端补丁 `1214/gguf/llama-quant-dither-zeros.patch`） |
+| 1214 GGUF `imatrix` | `unsloth/DeepSeek-V4.1-Flash-1214-GGUF`（`imatrix_unsloth.gguf_file`，MIT） |
 | 1017 权重 | `PixelML/DeepSeek-V4.1-Flash-1017-EXL3-3bpw@3d095b724ed4f3abb519cc1cda64c290a0e0b0c5`、`deepseek-ai/DeepSeek-V4.1-Flash-1017@1bae0e1088993b9b82de08f59de5be5a34e42170` |
 | crane | go-containerregistry v0.22.1 |
 
@@ -196,6 +209,7 @@ bash 1214/runtime/serve_opt.sh
 | `1214/runtime/` | 1214 无 root 运行时构建（`build_runtime.sh`）、`ctr.sh`、`env.sh`、`serve_opt.sh`（`GPU_SPEEDUPS=3`） |
 | `1214/bench/` | 吞吐/并发压测脚本（`bench_speed_matrix.py`）与 top-512 留出集 KL 评测（`kl_eval.py`） |
 | `1214/results/` | 1214 实测报告（[中文](1214/results/REPORT.zh-CN.md)、[英文](1214/results/README.md)）、`plan-rd-cold2.json` 与全部原始 JSON/遥测 |
+| `1214/gguf/` | 1214 LM Studio / 主线 `llama.cpp` GGUF 部署指南（[中文](1214/gguf/README.zh-CN.md)、[英文](1214/gguf/README.md)）、Smart-YAQA 分层配方（`make_tensor_types.py`）、`build_1214_gguf.sh`、`llama-quant-dither-zeros.patch`、`allocation_*.json` 与 `SHA256SUMS` |
 | `scripts/` | 1017 无 root 构建、下载、组装、启动与监控脚本（`serve-bwrap.sh`、`assemble_pack_1017.py`、`nccl_test.py`） |
 | `patches/` | 1017 相对 diffbot 的参考 diff + GGUF 路线 7 个 `patches/llama.cpp/` 补丁 |
 | `results/` | 1017 评测报告（[中文](results/REPORT.zh.md)、[英文](results/README.md)）、评测框架与原始数据 |
@@ -209,6 +223,7 @@ bash 1214/runtime/serve_opt.sh
 - **sfxnz**：2× DGX Spark V4.1 EXL3 vLLM 辅助脚本。
 - **turboderp**：ExLlamaV3。
 - **vcruz305 与 Mia's AI Lab**：vllm-exl3。
+- **Unsloth**：提供 MIT 许可的 `DeepSeek-V4.1-Flash-1214` 校准 `imatrix`，供 1214 GGUF 量化复用。
 - **vLLM、FlashInfer 与 llama.cpp 团队。**
 
 许可证详见 [NOTICE.md](NOTICE.md)。

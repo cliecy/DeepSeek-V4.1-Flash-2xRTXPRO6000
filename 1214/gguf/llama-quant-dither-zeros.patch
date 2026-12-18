@@ -1,0 +1,36 @@
+diff --git a/src/llama-quant.cpp b/src/llama-quant.cpp
+index 8359f75..5c686df 100644
+--- a/src/llama-quant.cpp
++++ b/src/llama-quant.cpp
+@@ -3913,6 +3913,31 @@ static void llama_model_quantize_impl(const std::string & fname_inp, const std::
+                         f32_data = (const float *) f32_conv_buf.data();
+                     }
+ 
++                    // LLAMA_QUANT_DITHER_ZEROS=1: IQ2/IQ3 non-zero-level grids assign positive sign to exact 0.0f.
++                    // DeepSeek-V4.1 MXFP4 routed experts contain ~12% exact zeros, causing systematic positive bias
++                    // along every row unless exact zeros receive a deterministic unbiased +/-1e-20 sign tie-breaker.
++                    static const bool dither_zeros = getenv("LLAMA_QUANT_DITHER_ZEROS") && atoi(getenv("LLAMA_QUANT_DITHER_ZEROS"));
++                    if (dither_zeros && (
++                            new_type == GGML_TYPE_IQ2_XXS || new_type == GGML_TYPE_IQ2_XS || new_type == GGML_TYPE_IQ2_S ||
++                            new_type == GGML_TYPE_IQ3_XXS || new_type == GGML_TYPE_IQ3_S)) {
++                        if (f32_data != (const float *) f32_conv_buf.data()) {
++                            if (f32_conv_buf.size() < (size_t) nelements_cur) {
++                                f32_conv_buf.resize(nelements_cur);
++                            }
++                            memcpy(f32_conv_buf.data(), f32_data, nelements_cur*sizeof(float));
++                            f32_data = (const float *) f32_conv_buf.data();
++                        }
++                        float * x = (float *) f32_conv_buf.data();
++                        const uint64_t base = (uint64_t) ir * n_per_row;
++                        for (int64_t j = 0; j < nelements_cur; ++j) {
++                            if (x[j] == 0.0f) {
++                                uint64_t h = (base + j + 1) * 0x9E3779B97F4A7C15ULL;
++                                h ^= h >> 31;
++                                x[j] = (h & 1) ? 1e-20f : -1e-20f;
++                            }
++                        }
++                    }
++
+                     if (work.size() < nrows_cur*row_size_dst) {
+                         work.resize(nrows_cur*row_size_dst);
+                     }

@@ -12,11 +12,13 @@ context** on **2× RTX PRO 6000 Blackwell Max-Q** (96 GB VRAM each, PCIe PHB, no
 | Track | Quantization & Placement | Single-stream Decode | Aggregate Decode | Prefill | Quality / Accuracy | VRAM / Host RAM |
 |---|---|---:|---:|---:|---|---:|
 | **1214 Smart-YAQA Balanced-RD** *(flagship)* | **2.729 bpw** (11,200 hot 3-bit VRAM + 4,160 cold 2-bit RAM + int4 Engram + 3-bit DSpark) | **143.4 tok/s** (short) · 80–91 tok/s (13K–46K) | **194.8** (c=4) · **233.4** (c=8) · **280.3 tok/s** (c=16) | **10.8–11.0K tok/s** | KL vs official FP8: **Agentic 0.00882** (ΔPPL +0.11%, Top-1 98.2%), Code 0.03844, Neutral 0.05820 | 90.8 idle / 94.95 peak GiB · **160.4 GiB** RAM |
+| **1214 GGUF (`LM Studio` / `llama.cpp`)** *(zero-setup desktop)* | **`UD-IQ2_S`** (271.6 GiB · 168.6 GiB non-Engram + Q4_0 Engram) & **`UD-IQ2_XS`** (217.9 GiB · 157.8 GiB non-Engram + Q2_K Engram) + `mmproj` + `dspark` | Stock mainline `llama.cpp` (`e13eac1`) · **zero custom binary** | — | — | Smart-YAQA 40-layer tiers + `LLAMA_QUANT_DITHER_ZEROS=1` + 100% control-tensor protection; see [1214/gguf/README.md](1214/gguf/README.md) | 2× 96 GB VRAM (`-ts 48,52`) or **256 GB Mac Studio** |
 | **1017 EXL3 3bpw** *(legacy)* | **3.000 bpw** (70% VRAM / 30% RAM, uncalibrated PixelML + int4 Engram + MXFP4 DSpark) | **89–112 tok/s** (2K–890K) | 117–141 (c=2) · 132–162 tok/s (c=4) | ~5,000 tok/s | 15/15 needle to 1.0M; GSM8K 99%, MATH-500 88% (96% think), HumanEval 98%, MMLU-Pro 75%, C-Eval 93%, tools 10/10 | 89.9 idle / 95.4 peak GiB · ~186 GiB RAM |
 | **1017 GGUF (`llama.cpp`)** | IQ2_XS / IQ1_S (+ REAP/count pruned variants) | ~45 tok/s (16K, Q2_K w/ 7 patches) | — | — | See [docs/LLAMACPP-FIXES.md](docs/LLAMACPP-FIXES.md) | Fits 2× 96 GB + RAM |
 
 Full measurements:
-- **1214**: [1214/results/README.md](1214/results/README.md) ([中文](1214/results/REPORT.zh-CN.md))
+- **1214 (vLLM EXL3 flagship)**: [1214/results/README.md](1214/results/README.md) ([中文](1214/results/REPORT.zh-CN.md))
+- **1214 (LM Studio / mainline GGUF)**: [1214/gguf/README.md](1214/gguf/README.md) ([中文](1214/gguf/README.zh-CN.md))
 - **1017**: [results/README.md](results/README.md) ([中文](results/REPORT.zh.md))
 - **Architecture, memory layout & PCIe communication**: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ([中文](docs/ARCHITECTURE.zh-CN.md))
 
@@ -35,6 +37,14 @@ hf download cliecy/DeepSeek-V4.1-Flash-1214-EXL3-2.73bpw-2xRTXPRO6000 --local-di
 bash dsv41-1214/run.sh        # checks host, sets up runtime once, serves http://127.0.0.1:8000/v1
 ```
 
+### DeepSeek-V4.1-Flash-1214 — One-Click LM Studio (GGUF, No Custom Binary)
+
+1. Update LM Studio's `llama.cpp` runtime to latest (*Discover → Runtimes → `llama.cpp`*).
+2. Search **`cliecy/DeepSeek-V4.1-Flash-1214-GGUF`** in LM Studio and pick:
+   - **`UD-IQ2_S`** (`271.61 GiB` total · `168.61 GiB` non-Engram) — quality-first for 2× RTX PRO 6000 (`Tensor Split = 48,52`).
+   - **`UD-IQ2_XS`** (`217.91 GiB` total · `157.83 GiB` non-Engram) — fits **256 GB Mac Studio** or leaves ~34 GiB VRAM on 2× RTX PRO 6000.
+3. Load directly: mainline `llama.cpp` natively keeps Engram (`per_layer_token_embd`) lazy-mmap'd on CPU RAM and auto-detects `mmproj-BF16.gguf` for vision. Full LM Studio & `llama-server` guide: [1214/gguf/README.md](1214/gguf/README.md).
+
 ### DeepSeek-V4.1-Flash-1017 (EXL3 3 bpw)
 
 ```bash
@@ -51,6 +61,7 @@ All quantized DeepSeek-V4.1-Flash releases published under [`cliecy`](https://hu
 | Release | Base | Format / Stack | Disk Size | Notes & Best For |
 |---|---|---|---:|---|
 | **[DeepSeek-V4.1-Flash-1214-EXL3-2.73bpw-2xRTXPRO6000](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1214-EXL3-2.73bpw-2xRTXPRO6000)** | 1214 | EXL3 Balanced-RD (3b hot / 2b cold) · vLLM | **292 GiB** | **Flagship.** Calibrated Smart-YAQA, 143/280 tok/s, 1M ctx, Agentic KL 0.00882, ready-to-run `run.sh` |
+| **[DeepSeek-V4.1-Flash-1214-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1214-GGUF)** | 1214 | GGUF `UD-IQ2_S` + `UD-IQ2_XS` · **LM Studio** / `llama.cpp` | **272 / 218 GiB** | **One-click LM Studio.** Stock mainline `llama.cpp` (PLE lazy Engram), `mmproj-BF16` + `dspark-Q8_0`, Smart-YAQA tiers + zero-dither fix |
 | **[DeepSeek-V4.1-Flash-1017-EXL3-3bpw-2xRTXPRO6000](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-EXL3-3bpw-2xRTXPRO6000)** | 1017 | EXL3 3 bpw · vLLM | 311 GiB | Ready-to-run 1017 pack + sm_120 overlay + `run.sh`; 89–112 tok/s, 15/15 1M needle |
 | **[DeepSeek-V4.1-Flash-1017-UD-IQ2XS-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-UD-IQ2XS-GGUF)** | 1017 | GGUF IQ2_XS · `llama.cpp` | 263 GiB | Full 384-expert dynamic imatrix GGUF (no expert pruning) |
 | **[DeepSeek-V4.1-Flash-1017-V2-reap288-IQ2XS-GGUF](https://huggingface.co/cliecy/DeepSeek-V4.1-Flash-1017-V2-reap288-IQ2XS-GGUF)** | 1017 | GGUF IQ2_XS · REAP-288 | 224 GiB | 25% experts pruned via REAP (288/384 kept) |
@@ -192,6 +203,8 @@ All original 1017 scripts, patches, and benchmark suites remain intact at the re
 | ExLlamaV3 | `turboderp-org/exllamav3@5be886578ec80324c2c715269387be2058724b6e` |
 | sfxnz recipe | `sfxnz/DeepSeek-V4.1-Flash-EXL3-vLLM-2x-DGX-Spark@460ac89c7df1eea4db8a731f1feb807f1584f359` |
 | Official 1214 weights | `deepseek-ai/DeepSeek-V4.1-Flash-1214@1589ebaad349c28fa53ee02584ff0b48c1728522` |
+| Mainline `llama.cpp` (1214 GGUF) | `ggml-org/llama.cpp@e13eac1` (+ quantizer-only `1214/gguf/llama-quant-dither-zeros.patch`) |
+| 1214 GGUF `imatrix` | `unsloth/DeepSeek-V4.1-Flash-1214-GGUF` (`imatrix_unsloth.gguf_file`, MIT) |
 | 1017 weights | `PixelML/DeepSeek-V4.1-Flash-1017-EXL3-3bpw@3d095b724ed4f3abb519cc1cda64c290a0e0b0c5`, `deepseek-ai/DeepSeek-V4.1-Flash-1017@1bae0e1088993b9b82de08f59de5be5a34e42170` |
 | crane | go-containerregistry v0.22.1 |
 
@@ -203,6 +216,7 @@ All original 1017 scripts, patches, and benchmark suites remain intact at the re
 | `1214/runtime/` | Rootless 1214 runtime builder (`build_runtime.sh`), `ctr.sh`, `env.sh`, and `serve_opt.sh` (`GPU_SPEEDUPS=3`) |
 | `1214/bench/` | Concurrency/length TPS matrix (`bench_speed_matrix.py`) and top-512 held-out KL evaluator (`kl_eval.py`) |
 | `1214/results/` | 1214 benchmark report ([EN](1214/results/README.md), [ZH](1214/results/REPORT.zh-CN.md)), `plan-rd-cold2.json`, and all raw JSON/telemetry snapshots |
+| `1214/gguf/` | 1214 LM Studio / mainline `llama.cpp` GGUF guide ([EN](1214/gguf/README.md), [ZH](1214/gguf/README.zh-CN.md)), Smart-YAQA recipe (`make_tensor_types.py`), `build_1214_gguf.sh`, `llama-quant-dither-zeros.patch`, `allocation_*.json`, and `SHA256SUMS` |
 | `scripts/` | 1017 rootless build, download, assembly, serve, and monitoring scripts (`serve-bwrap.sh`, `assemble_pack_1017.py`, `nccl_test.py`) |
 | `patches/` | Reference diffs against diffbot 1017 recipe + 7 `patches/llama.cpp/` patches for GGUF |
 | `results/` | 1017 benchmark report ([EN](results/README.md), [ZH](results/REPORT.zh.md)), eval harness, and raw 1017 data |
@@ -216,6 +230,7 @@ All original 1017 scripts, patches, and benchmark suites remain intact at the re
 - **sfxnz**: 2× DGX Spark V4.1 EXL3 vLLM recipe helpers.
 - **turboderp**: ExLlamaV3.
 - **vcruz305 & Mia's AI Lab**: vllm-exl3.
+- **Unsloth**: MIT-licensed `DeepSeek-V4.1-Flash-1214` calibration `imatrix` reused for 1214 GGUF quantization.
 - **The vLLM, FlashInfer, and llama.cpp teams.**
 
 See [NOTICE.md](NOTICE.md) for licenses.
